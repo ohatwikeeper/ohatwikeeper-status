@@ -18,13 +18,15 @@ const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 /** /s/:id/d/:date その日のチェック結果・時間別稼働率・応答時間・障害 */
 export default function DayPage() {
   const { id = '', date = '' } = useParams()
-  const { data, err, at } = useApi<DayData>(`/api/services/${id}/day?date=${date}`)
+  // 日付を移っても見出しと移動ボタンを残す(フォーカスが消えないように keep)
+  const { data, err, at, current } = useApi<DayData>(`/api/services/${id}/day?date=${date}`, true)
+  const first = useApi<{ days: { date: string }[] }>(`/api/services/${id}?days=3650`, true).data?.days[0]?.date
   const [pg, setPg] = useState(1)
   useEffect(() => setPg(1), [date])
   if (err && !data) return <Failed />
   if (!data) return <Loading />
 
-  const ck = data.checks, ok = ck.filter((c) => c.status === 'operational').length
+  const ck = current ? data.checks : [], ok = ck.filter((c) => c.status === 'operational').length
   const ms = ck.map((c) => c.ms).filter((v): v is number => v != null)
   const avg = ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length) : null
   const hours = Array.from({ length: 24 }, (_, h) => {
@@ -38,19 +40,18 @@ export default function DayPage() {
   const wd = WEEK[new Date(`${date}T00:00:00`).getDay()]
   const rows = [...ck].reverse(), PER = 50, pages = Math.max(1, Math.ceil(rows.length / PER)), shown = rows.slice((pg - 1) * PER, pg * PER)
 
-  const arrow = 'panel grid size-9 place-items-center rounded-lg transition-colors hover:bg-subtle active:scale-[.96]'
-
   return (
     <>
-      {err && <Stale at={at} />}
+      {err && current && <Stale at={at} />}
       <BackLink to={`/s/${id}`}>{data.nameJa}</BackLink>
-      <div className="mt-1 mb-4 flex items-center justify-between gap-2">
+      <div className="mt-1 mb-4 flex items-center justify-between gap-3">
         <h1 className="tnum text-2xl leading-8 font-bold tracking-tight">{date.replaceAll('-', '/')} <span className="text-base font-normal text-muted">({wd})</span></h1>
-        <div className="flex flex-none gap-1">
-          <Link to={`/s/${id}/d/${shift(date, -1)}`} aria-label="前日" className={arrow}><ChevronLeft aria-hidden className="size-4" /></Link>
-          {today ? <span aria-hidden className="size-9" /> : <Link to={`/s/${id}/d/${shift(date, 1)}`} aria-label="翌日" className={arrow}><ChevronRight aria-hidden className="size-4" /></Link>}
+        <div role="group" aria-label="日付の移動" className="panel flex flex-none divide-x divide-line rounded-lg">
+          <Step to={`/s/${id}/d/${shift(date, -1)}`} label="前日" off={!!first && date <= first} icon={ChevronLeft} />
+          <Step to={`/s/${id}/d/${shift(date, 1)}`} label="翌日" off={today} icon={ChevronRight} />
         </div>
       </div>
+      {!current ? (err ? <Failed /> : <Loading />) : <>
       <Stats cols="grid-cols-2 sm:grid-cols-4" items={[['稼働率', ck.length ? pct((ok / ck.length) * 100) : '—'], ['チェック回数', `${ck.length}回`], ['平均応答', avg != null ? `${avg}ms` : '—'], ['最大応答', ms.length ? `${Math.max(...ms)}ms` : '—']]} />
       {ck.length === 0 ? <Panel className="p-10 text-center text-sm text-muted">この日の記録はありません</Panel> : (
         <>
@@ -69,6 +70,20 @@ export default function DayPage() {
           </Panel>
         </>
       )}
+      </>}
     </>
+  )
+}
+
+/** 前後の移動。行けない側も場所を保ち、無効の見た目にする */
+function Step({ to, label, off, icon: Icon }: { to: string; label: string; off: boolean; icon: typeof ChevronLeft }) {
+  const cls = 'grid h-8.5 w-10 place-items-center first:rounded-l-[7px] last:rounded-r-[7px]'
+  // 端の日に着いてもフォーカスが残るように、無効でも同じ要素のままにする
+  return (
+    <Link to={to} aria-label={label} title={off ? undefined : label} aria-disabled={off || undefined} tabIndex={off ? -1 : undefined}
+      onClick={off ? (e) => e.preventDefault() : undefined}
+      className={`${cls} relative focus-visible:z-10 ${off ? 'cursor-default' : 'transition-colors hover:bg-subtle active:bg-line'}`}>
+      <Icon aria-hidden className={`size-4 ${off ? 'text-muted opacity-35' : ''}`} />
+    </Link>
   )
 }
