@@ -5,15 +5,15 @@ export interface Day { date: string; total: number; ok: number; uptime: number |
 export interface Svc { id: string; name: string; nameJa: string; publicUrl: string; parentId: string | null; affectsJa: string[]; status: St; ms: number | null; code: number | null; checkedAt: string | null; uptime: number | null; days: Day[] }
 export interface Inc { id: string; serviceId: string; severity: St; startedAt: string; endedAt: string | null; minutes: number; checks: number }
 
-export const META: Record<St, { label: string; color: string; text: string }> = {
-  operational: { label: '正常', color: 'var(--ok)', text: 'text-ok' },
-  degraded: { label: '一部障害', color: 'var(--warn)', text: 'text-warn' },
-  outage: { label: '障害発生中', color: 'var(--bad)', text: 'text-bad' },
-  unknown: { label: '未取得', color: 'var(--none)', text: 'text-muted' },
+export const META: Record<St, { label: string; fill: string; text: string }> = {
+  operational: { label: '正常', fill: 'var(--ok-fill)', text: 'text-ok' },
+  degraded: { label: '一部障害', fill: 'var(--warn-fill)', text: 'text-warn' },
+  outage: { label: '障害発生中', fill: 'var(--bad-fill)', text: 'text-bad' },
+  unknown: { label: '未取得', fill: 'var(--none-fill)', text: 'text-muted' },
 }
 
-/** 稼働率→色。100%=緑、99%未満=黄、95%未満=赤、データなし=灰 */
-export const uptimeColor = (u: number | null) => (u == null ? 'var(--none)' : u >= 99.5 ? 'var(--ok)' : u >= 95 ? 'var(--warn)' : 'var(--bad)')
+/** 稼働率→色。99.5%以上=緑、95%以上=黄、95%未満=赤、データなし=灰 */
+export const uptimeColor = (u: number | null) => (u == null ? 'var(--none-fill)' : u >= 99.5 ? 'var(--ok-fill)' : u >= 95 ? 'var(--warn-fill)' : 'var(--bad-fill)')
 export const pct = (u: number | null) => (u == null ? '—' : u >= 99.995 ? '100%' : `${u.toFixed(u >= 99 ? 2 : 1)}%`)
 
 export function fmtMin(m: number) {
@@ -31,15 +31,18 @@ export const ago = (s: string) => { const m = Math.round((Date.now() - Date.pars
 export function useApi<T>(url: string, keep = false) {
   const [data, setData] = useState<T | null>(null)
   const [err, setErr] = useState(false)
+  const [at, setAt] = useState<number | null>(null)
+  const [got, setGot] = useState<string | null>(null) // data を取得した URL
   useEffect(() => {
     let alive = true
-    const load = () => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => { if (alive) { setData(d); setErr(false) } }).catch(() => alive && setErr(true))
+    const load = () => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => { if (alive) { setData(d); setGot(url); setErr(false); setAt(Date.now()) } }).catch(() => alive && setErr(true))
     if (!keep) setData(null)
+    setErr(false)
     load()
     const t = setInterval(load, 60_000)
     return () => { alive = false; clearInterval(t) }
   }, [url, keep])
-  return { data, err }
+  return { data, err, at, current: got === url }
 }
 
 const HTTP: Record<number, string> = { 400: '不正なリクエスト', 401: '認証が必要', 403: 'アクセス拒否', 404: 'ページが見つかりません', 408: 'リクエストタイムアウト', 429: 'リクエスト過多',

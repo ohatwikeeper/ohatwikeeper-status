@@ -1,96 +1,101 @@
-import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { CircleCheck, CircleDashed, CircleX, TriangleAlert, ChevronRight } from 'lucide-react'
 import { META, reason, ago, pct, useApi, type St, type Svc } from '../lib'
-import { BlurText, CountUp, Reveal, Badge, Card, Dot, Failed, Loading, UptimeBars } from '../ui'
+import { Badge, Failed, Loading, Panel, Stale, UptimeBars } from '../ui'
 
-const BANNER: Record<St, string> = { operational: 'すべてのシステムが正常に稼働しています', degraded: '一部のサービスで問題が発生しています', outage: '障害が発生しているサービスがあります', unknown: '状態を取得しています' }
+// '|' は狭い幅で折り返してよい位置
+const BANNER: Record<St, string> = { operational: 'すべてのシステムが|正常に稼働しています', degraded: '一部のサービスで|問題が発生しています', outage: '障害が発生している|サービスがあります', unknown: '状態を取得しています' }
+const ICON = { operational: CircleCheck, degraded: TriangleAlert, outage: CircleX, unknown: CircleDashed }
+const isBad = (s: Svc) => s.status === 'outage' || s.status === 'degraded'
 
-function Row({ s, nested }: { s: Svc; nested?: boolean }) {
+function Row({ s, kids }: { s: Svc; kids: Svc[] }) {
+  const nav = useNavigate()
+  const why = reason(s.status, s.code, s.ms)
   return (
-    <Link to={`/s/${s.id}`} className={`block px-4 py-3.5 transition-colors hover:bg-fg/[0.04] ${nested ? 'pl-8' : ''}`}>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2 font-medium"><Dot status={s.status} live /><span className="truncate">{s.nameJa}</span></span>
-        <span className="flex shrink-0 items-center gap-3 text-sm"><span className="tnum text-muted">{pct(s.uptime)}</span><Badge status={s.status} /></span>
+    <li>
+      <div className="relative px-4 py-3.5 transition-colors has-[>div>a:hover]:bg-subtle/60">
+        <div className="mb-2 flex items-start justify-between gap-3">
+          {/* after: で行全体を押せるようにする。帯は z-10 で上に出る */}
+          <Link to={`/s/${s.id}`} className="min-w-0 text-sm leading-5 font-semibold after:absolute after:inset-0">{s.nameJa}</Link>
+          <Badge status={s.status} />
+        </div>
+        {why && <p className={`-mt-1 mb-2 text-xs ${META[s.status].text}`}>{why}</p>}
+        <UptimeBars days={s.days} count={60} rest={`稼働率 ${pct(s.uptime)}`} onActivate={() => nav(`/s/${s.id}`)} />
       </div>
-      {reason(s.status, s.code, s.ms) && <p className="-mt-1 mb-2 pl-[18px] text-xs" style={{ color: META[s.status].color }}>{reason(s.status, s.code, s.ms)}</p>}
-      <UptimeBars days={s.days} count={60} />
-    </Link>
+      {kids.length > 0 && (
+        <div className="border-t border-line bg-subtle/50 px-4 py-2.5 text-xs">
+          <p className={`font-medium ${META[kids.some((k) => k.status === 'outage') ? 'outage' : 'degraded'].text}`}>{kids.map((k) => k.nameJa).join('・')} のページで問題が発生しています</p>
+          <ul className="mt-1">{kids.map((k) => <li key={k.id}><Link to={`/s/${k.id}`} className="link flex min-h-6 items-center justify-between gap-2 py-0.5"><span>{k.nameJa}: {reason(k.status, k.code, k.ms)}</span><ChevronRight aria-hidden className="size-3.5 flex-none" /></Link></li>)}</ul>
+        </div>
+      )}
+    </li>
   )
 }
 
 type CronStat = { ok: number; ng: number; skip: number; runs: number; last: string; total: number }
 const CRONS: [string, string, string][] = [['records', '直近一週間おはツイデータ更新総実行結果(毎時一回24分割)', '件'], ['records-today', '今日のおはツイデータ更新最新実行結果(10分起き)', '件'], ['users', 'ユーザー情報更新最新実行結果(毎時一回)', '人分']]
 
-function CronCard() {
+function Cron() {
   const { data } = useApi<Record<string, CronStat>>('/api/cron')
   if (!data) return null
   return (
-    <Card className="mt-6 overflow-hidden">
-      <div className="border-b border-line px-4 py-3 text-sm font-medium">定期更新</div>
-      <ul className="divide-y divide-line">
+    <Panel className="mt-4 overflow-hidden">
+      <h2 className="border-b border-line px-4 py-3 text-sm leading-5 font-semibold">定期更新</h2>
+      <dl className="divide-y divide-line">
         {CRONS.map(([k, label, unit]) => {
           const d = data[k], total = d ? d.ok + d.ng : 0
           return (
-            <li key={k} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-              <span className="truncate">{label}</span>
+            <div key={k} className="px-4 py-3">
+              <dt className="text-xs leading-5 text-text2">{label}</dt>
               {d && total ? (
-                <span className="tnum shrink-0 text-muted">{d.ok.toLocaleString()} / {(d.total ?? total).toLocaleString()}{unit}更新完了 <span className={d.ng ? 'font-medium text-[#e5484d]' : ''}>{d.ng.toLocaleString()}件失敗</span>しました</span>
-              ) : <span className="shrink-0 text-muted">データなし</span>}
-            </li>
+                <dd className="tnum mt-0.5 text-sm leading-6">{d.ok.toLocaleString()} / {(d.total ?? total).toLocaleString()}{unit}更新完了 <span className={d.ng ? 'font-semibold text-bad' : 'text-text2'}>{d.ng.toLocaleString()}件失敗</span>しました</dd>
+              ) : <dd className="mt-0.5 text-sm leading-6 text-muted">データなし</dd>}
+            </div>
           )
         })}
-      </ul>
-    </Card>
+      </dl>
+    </Panel>
   )
 }
 
 export default function Overview() {
-  const { data, err } = useApi<{ overall: St; services: Svc[]; generatedAt: string }>('/api/status?days=60')
-  useEffect(() => { document.title = 'ステータス - おはツイKeeper' }, [])
+  const { data, err, at } = useApi<{ overall: St; services: Svc[]; generatedAt: string }>('/api/status?days=60')
   if (err && !data) return <Failed />
   if (!data) return <Loading />
   const ups = data.services.filter((x) => x.uptime != null).map((x) => x.uptime as number)
   const avg = ups.length ? ups.reduce((a, b) => a + b, 0) / ups.length : null
   const parents = data.services.filter((s) => !s.parentId)
   const last = data.services.map((s) => s.checkedAt).filter(Boolean).sort().pop()
-  const m = META[data.overall]
+  // 1件も取得できていないときは、APIの overall が operational でも「正常」と出さない
+  const overall: St = data.services.every((s) => s.status === 'unknown') ? 'unknown' : data.overall
+  const Icon = ICON[overall]
+  const affected = data.services.filter(isBad)
   return (
     <>
-      <Reveal>
-        <Card className="relative mb-6 overflow-hidden p-6">
-          <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full opacity-25 blur-3xl" style={{ background: m.color }} />
-          <div className="relative flex items-center gap-4">
-            <span className="size-3.5 shrink-0 rounded-full pulse" style={{ background: m.color, color: m.color }} />
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl"><BlurText text={BANNER[data.overall]} /></h1>
-              {last && <p className="mt-1 text-xs text-muted">最終チェック {ago(last)}</p>}
-            </div>
-            {avg != null && <div className="hidden text-right sm:block"><div className="text-2xl font-semibold" style={{ color: m.color }}><CountUp to={avg} suffix="%" /></div><div className="text-[11px] text-muted">60日平均稼働率</div></div>}
+      {err && <Stale at={at} />}
+      <div className="mb-5 border-b border-line pb-5">
+        <div className="flex items-start gap-3">
+          <Icon aria-hidden className={`mt-0.5 size-6 flex-none sm:mt-1 ${META[overall].text}`} />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl leading-7 font-bold tracking-tight sm:text-2xl sm:leading-8">{BANNER[overall].split('|').map((t) => <span key={t} className="inline-block">{t}</span>)}</h1>
+            <p className="tnum mt-1 flex flex-wrap gap-x-4 text-xs leading-5 text-muted">
+              {last && <span>最終チェック {ago(last)}</span>}
+              {avg != null && <span>60日平均稼働率 <b className="font-semibold text-fg">{pct(avg)}</b></span>}
+            </p>
+            {affected.length > 0 && (
+              <ul aria-label="影響のあるサービス" className="mt-3 flex flex-wrap gap-2">
+                {affected.map((s) => <li key={s.id}><Link to={`/s/${s.id}`} className="panel inline-flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs leading-4 font-medium hover:bg-subtle active:scale-[.97]"><span aria-hidden className="size-2 flex-none rounded-full" style={{ background: META[s.status].fill }} />{s.nameJa}</Link></li>)}
+              </ul>
+            )}
           </div>
-        </Card>
-      </Reveal>
-      <Card className="divide-y divide-line overflow-hidden">
-        {parents.map((p, pi) => {
-          const kids = data.services.filter((c) => c.parentId === p.id)
-          const bad = kids.filter((k) => k.status !== 'operational' && k.status !== 'unknown')
-          return (
-            <motion.div key={p.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + pi * 0.07 }}>
-              <Row s={p} />
-              {bad.length > 0 && (
-                <div className="border-t border-line/60 bg-fg/[0.02] px-4 py-2.5 text-xs">
-                  <span className="font-medium" style={{ color: META[bad.some((k) => k.status === 'outage') ? 'outage' : 'degraded'].color }}>
-                    {bad.map((k) => k.nameJa).join('・')} のページで問題が発生しています
-                  </span>
-                  <ul className="mt-1 space-y-0.5 text-muted">{bad.map((k) => <li key={k.id}><Link to={`/s/${k.id}`} className="hover:text-fg">{k.nameJa}: {reason(k.status, k.code, k.ms)}</Link></li>)}</ul>
-                </div>
-              )}
-            </motion.div>
-          )
-        })}
-      </Card>
-      <CronCard />
-      <p className="mt-3 text-center text-xs text-muted">直近60日の稼働率。各バーにカーソルを合わせると日ごとの内訳が見られます。</p>
+        </div>
+      </div>
+      <Panel className="overflow-hidden">
+        <ul className="divide-y divide-line">
+          {parents.map((p) => <Row key={p.id} s={p} kids={data.services.filter((c) => c.parentId === p.id && isBad(c))} />)}
+        </ul>
+      </Panel>
+      <Cron />
     </>
   )
 }

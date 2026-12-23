@@ -12,7 +12,7 @@ const slide: Variants = {
   center: { opacity: 1, x: "0%" },
   exit: (shift: number) => ({ opacity: 0, x: `${-slot * shift}%`, transition: { x: motionTokens.spring.smooth, opacity: { duration: motionTokens.duration.instant, ease: [...motionTokens.ease.standard] } } }),
 };
-export function Pagination({ page, pageCount, onPageChange, label = "Pagination" }: PaginationProps) {
+export function Pagination({ page, pageCount, onPageChange, label = "ページ送り" }: PaginationProps) {
   const reduced = useReducedMotion() ?? false;
   const navRef = useRef<HTMLElement>(null);
   const markX = useMotionValue(0);
@@ -64,12 +64,12 @@ export function Pagination({ page, pageCount, onPageChange, label = "Pagination"
   const endDrag = () => { drag.current.on = false; };
 
   if (!safePageCount) return <nav className={styles.nav} aria-label={label} />;
-  return <nav ref={navRef} className={styles.nav} aria-label={label} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} onPointerLeave={endDrag} onClickCapture={(e) => { if (drag.current.moved) { e.preventDefault(); e.stopPropagation(); drag.current.moved = false; } }}><button type="button" className={styles.step} onClick={() => onPageChange(currentPage - 1)} disabled={currentPage <= 1} aria-label="Previous page"><NavArrowLeft width={16} height={16} aria-hidden="true" /></button>
+  return <nav ref={navRef} className={styles.nav} aria-label={label} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} onPointerLeave={endDrag} onClickCapture={(e) => { if (drag.current.moved) { e.preventDefault(); e.stopPropagation(); drag.current.moved = false; } }}><button type="button" className={styles.step} onClick={() => onPageChange(currentPage - 1)} disabled={currentPage <= 1} aria-label="前のページ"><NavArrowLeft width={16} height={16} aria-hidden="true" /></button>
     <motion.span aria-hidden="true" className={styles.mark} style={{ x: markX, y: markY }} />
     <AnimatePresence mode="popLayout" initial={false} custom={shift}>
-      {visible.map(number => <motion.button type="button" key={number} onClick={() => onPageChange(number)} aria-label={`Page ${number}`} aria-current={currentPage === number ? "page" : undefined}
+      {visible.map(number => <motion.button type="button" key={number} onClick={() => onPageChange(number)} aria-label={`${number}ページ目`} aria-current={currentPage === number ? "page" : undefined}
         layout={reduced ? false : "position"} layoutDependency={start} custom={shift} variants={slide} initial={reduced ? false : "enter"} animate="center" exit={reduced ? undefined : "exit"}
         transition={reduced ? { duration: 0 } : { x: motionTokens.spring.smooth, layout: motionTokens.spring.smooth, opacity: { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] } }}>{number}</motion.button>)}
     </AnimatePresence>
-    <button type="button" className={styles.step} onClick={() => onPageChange(currentPage + 1)} disabled={currentPage >= safePageCount} aria-label="Next page"><NavArrowRight width={16} height={16} aria-hidden="true" /></button></nav>;
+    <button type="button" className={styles.step} onClick={() => onPageChange(currentPage + 1)} disabled={currentPage >= safePageCount} aria-label="次のページ"><NavArrowRight width={16} height={16} aria-hidden="true" /></button></nav>;
 }
