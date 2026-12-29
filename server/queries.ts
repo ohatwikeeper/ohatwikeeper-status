@@ -1,4 +1,5 @@
 import services from './services.json' with { type: 'json' }
+import { memo } from './cache'
 import { query } from './db'
 import { rank, type Service, type Status } from './types'
 
@@ -6,15 +7,6 @@ export const SERVICES = services as Service[]
 export const byId = new Map(SERVICES.map((s) => [s.id, s]))
 const GAP_MS = 5 * 60 * 1000 // チェック間隔(3分)より空いたら別の障害とみなす
 const STEP_MS = 3 * 60 * 1000
-
-const cache = new Map<string, { at: number; v: unknown }>()
-async function memo<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
-  const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < ttl) return hit.v as T
-  const v = await fn()
-  cache.set(key, { at: Date.now(), v })
-  return v
-}
 
 export interface Day { date: string; total: number; ok: number; uptime: number | null }
 
