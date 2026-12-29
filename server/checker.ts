@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import services from './services.json' with { type: 'json' }
 import { query } from './db'
-import type { Detail, Service, Status } from './types'
+import { logError } from './log'
+import { rank, type Detail, type Service, type Status } from './types'
 
 const INTERVAL_MS = 3 * 60 * 1000
 const TIMEOUT_MS = 20_000
@@ -15,7 +16,15 @@ function authCookie(): string | null {
   } catch { return null }
 }
 
-async function checkOne(s: Service): Promise<{ status: Status; ms: number; code: number | null; detail?: Detail }> {
+const envName = (id: string) => `CHECK_URL_${id.toUpperCase().replaceAll('-', '_')}`
+
+/** 監視先。環境変数 CHECK_URL_<ID> があれば、公開URLの代わりにそこを直接見る */
+export function checkUrl(s: Service): string {
+  const v = process.env[envName(s.id)]
+  return v && /^https?:\/\//.test(v) && URL.canParse(v) ? v : s.url
+}
+
+async function checkOne(s: Service, url = s.url): Promise<{ status: Status; ms: number; code: number | null; detail?: Detail }> {
   const t0 = Date.now()
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS)
@@ -25,10 +34,10 @@ async function checkOne(s: Service): Promise<{ status: Status; ms: number; code:
     if (cookie) headers.Cookie = cookie
     // ベータの招待制ゲートを通すための合言葉(ベータ側 BETA_STATUS_TOKEN と同じ値)
     if (process.env.STATUS_BETA_TOKEN && new URL(s.url).hostname.startsWith('beta.')) headers['X-Status-Bot'] = process.env.STATUS_BETA_TOKEN
-    const res = await fetch(s.url, { method: s.method ?? 'HEAD', headers, signal: ctl.signal, redirect: 'manual' })
+    const res = await fetch(url, { method: s.method ?? 'HEAD', headers, signal: ctl.signal, redirect: 'manual' })
     const ms = Date.now() - t0
-    // 内部URL(localhost)は公開URLに置き換え、クエリは落とす
-    const target = (s.url.startsWith('https://') ? s.url : s.publicUrl).split('?')[0]
+    // 直接見ている監視先は出さず、公開URLをクエリ抜きで示す
+    const target = s.url.split('?')[0]
     const h = res.headers
     const loc = h.get('location'); const safePath = (v: string | null) => (v ? v.replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 120) : undefined)
     const det = (kind: Detail['kind']): Detail => ({ kind, target, location: safePath(loc), server: h.get('server')?.slice(0, 40) ?? undefined, ray: h.get('cf-ray')?.slice(0, 40) ?? undefined, ctype: h.get('content-type')?.split(';')[0].slice(0, 60) ?? undefined, retry: h.get('retry-after')?.slice(0, 20) ?? undefined })
@@ -49,14 +58,13 @@ async function checkOne(s: Service): Promise<{ status: Status; ms: number; code:
     const code = String((e as { cause?: { code?: string } })?.cause?.code ?? (e as { code?: string })?.code ?? '')
     const aborted = (e as Error)?.name === 'AbortError' || /TIMEOUT/.test(code)
     const kind: Detail['kind'] = aborted ? 'timeout' : code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'dns' : code === 'ECONNREFUSED' ? 'refused' : code === 'ECONNRESET' || code === 'UND_ERR_SOCKET' ? 'reset' : /CERT|SSL|TLS/.test(code) ? 'tls' : 'network'
-    const target = (s.url.startsWith('https://') ? s.url : s.publicUrl).split('?')[0]
+    const target = s.url.split('?')[0]
     return { status: 'outage', ms: Date.now() - t0, code: null, detail: { kind, target, cause: /^[A-Z0-9_]{3,40}$/.test(code) ? code : undefined } }
   } finally { clearTimeout(timer) }
 }
 
-import { rank } from './types'
 async function check(s: Service) {
-  const rs = await Promise.all([checkOne(s), ...(s.extraUrls ?? []).map((u) => checkOne({ ...s, url: u }))])
+  const rs = await Promise.all([checkOne(s, checkUrl(s)), ...(s.extraUrls ?? []).map((u) => checkOne({ ...s, url: u }))])
   return rs.reduce((w, r) => (rank[r.status] > rank[w.status] ? r : w))
 }
 
@@ -74,6 +82,8 @@ export async function runChecks() {
 }
 
 export function startChecker() {
-  runChecks().catch(console.error)
-  setInterval(() => runChecks().catch(console.error), INTERVAL_MS)
+  // 値は出さない
+  for (const s of SERVICES) if (process.env[envName(s.id)]) console.log(`${envName(s.id)}: ${checkUrl(s) === s.url ? '無効な値のため公開URLを監視' : '設定した監視先を使用'}`)
+  runChecks().catch(logError)
+  setInterval(() => runChecks().catch(logError), INTERVAL_MS)
 }

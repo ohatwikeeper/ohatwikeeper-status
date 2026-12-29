@@ -4,7 +4,7 @@
     "name": "Timeline",
     "nameJa": "タイムライン",
     "publicUrl": "https://timeline.ohatwikeeper.com",
-    "url": "http://localhost:3010",
+    "url": "https://timeline.ohatwikeeper.com",
     "affectsJa": [
       "おはツイTimeline（timeline.ohatwikeeper.com）全体"
     ]
@@ -14,7 +14,7 @@
     "name": "Profile Card",
     "nameJa": "プロフィールカード",
     "publicUrl": "https://profilecard.ohatwikeeper.com",
-    "url": "http://localhost:3064",
+    "url": "https://profilecard.ohatwikeeper.com",
     "affectsJa": [
       "プロフィールカード（profilecard.ohatwikeeper.com）全体"
     ]
