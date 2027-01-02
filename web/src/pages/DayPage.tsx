@@ -61,7 +61,7 @@ export default function DayPage() {
           </Panel>
           <Panel className="mb-4 p-4"><h2 className="mb-1 text-sm font-semibold">応答時間</h2><Spark points={points} from={dayStart} to={dayStart + 86_400_000} step={180_000} /></Panel>
           {data.incidents.length > 0 && (
-            <Panel className="mb-4 overflow-hidden"><h2 className="border-b border-line px-4 py-3 text-sm font-semibold">この日の障害</h2><IncidentRows items={data.incidents} /></Panel>)}
+            <Panel className="mb-4 overflow-hidden"><h2 className="border-b border-line px-4 py-3 text-sm font-semibold">この日の障害</h2><IncidentRows items={data.incidents} serviceId={data.id} /></Panel>)}
           <Panel className="overflow-hidden">
             <h2 className="px-4 py-3 text-sm font-semibold">チェック履歴(新しい順)</h2>
             <CheckTable rows={shown.map((c) => ({ key: c.at, time: hm(c.at), status: c.status, ms: c.ms != null ? `${c.ms}ms` : '—', code: c.code != null ? String(c.code) : '—',

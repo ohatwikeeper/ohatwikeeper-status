@@ -120,10 +120,10 @@ export function Spark({ points, from, to, step }: { points: { t: number; ms: num
   )
 }
 
-export function IncidentRows({ items, className = '' }: { items: Inc[]; className?: string }) {
+export function IncidentRows({ items, serviceId, className = '' }: { items: Inc[]; serviceId: string; className?: string }) {
   return (
     <ul className={`divide-y divide-line ${className}`}>{items.map((i) => (
-      <li key={i.id}><Link to={`/incidents/${i.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-subtle">
+      <li key={i.id}><Link to={`/incidents/${i.id}?service=${serviceId}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-subtle">
         <span className="flex items-center gap-3"><Badge status={i.severity} past={!!i.endedAt} /><span className="tnum">{fmtDt(i.startedAt)}</span></span>
         <span className="tnum text-text2">{i.endedAt ? fmtMin(i.minutes) : '継続中'}</span></Link></li>))}</ul>
   )

@@ -1,12 +1,14 @@
 import services from './services.json' with { type: 'json' }
 import { memo } from './cache'
 import { query } from './db'
-import { rank, type Service, type Status } from './types'
+import { STEP_MS, buildIncidents, type Part } from './incidents'
+import type { Service, Status } from './types'
 
 export const SERVICES = services as Service[]
 export const byId = new Map(SERVICES.map((s) => [s.id, s]))
-const GAP_MS = 5 * 60 * 1000 // チェック間隔(3分)より空いたら別の障害とみなす
-const STEP_MS = 3 * 60 * 1000
+// 代表のページの選び方と、影響したページの並び。個別のページを持つサービス、そのほかのサービス、個別のページの順
+const level = (s: Service) => (s.parentId ? 2 : SERVICES.some((x) => x.parentId === s.id) ? 0 : 1)
+const ORDER = [...SERVICES].sort((a, b) => level(a) - level(b)).map((s) => s.id)
 
 export interface Day { date: string; total: number; ok: number; uptime: number | null }
 
@@ -43,34 +45,14 @@ export const recentSeries = (id: string, hours: number) => memo(`r:${id}:${hours
   return rows.map((r) => ({ t: Number(r.t) * 1000, ms: r.ms == null ? null : Math.round(Number(r.ms)), bad: Number(r.bad) }))
 })
 
-export interface Incident { id: string; serviceId: string; severity: Status; startedAt: string; endedAt: string | null; minutes: number; checks: number }
-
-/** operational 以外のチェックが連続した区間を障害として導出する(障害専用テーブルは持たない) */
+/** operational 以外のチェックから障害を導出する(障害専用テーブルは持たない) */
 export const incidents = () => memo('inc', 60_000, async () => {
   const rows = await query<{ service_id: string; status: Status; checked_at: Date }>(
     `SELECT service_id, status, checked_at FROM service_checks WHERE status <> 'operational' ORDER BY service_id, checked_at`)
-  const out: Incident[] = []
-  let cur: (Incident & { last: number }) | null = null
-  const flush = () => {
-    if (!cur) return
-    const { last, ...i } = cur
-    const ongoing = Date.now() - last <= GAP_MS
-    out.push({ ...i, endedAt: ongoing ? null : new Date(last + STEP_MS).toISOString(), minutes: Math.max(1, Math.round((last - Date.parse(i.startedAt) + STEP_MS) / 60000)) })
-    cur = null
-  }
-  for (const r of rows) {
-    if (!byId.has(r.service_id)) continue
-    const t = new Date(r.checked_at).getTime()
-    if (cur && (cur.serviceId !== r.service_id || t - cur.last > GAP_MS)) flush()
-    if (!cur) cur = { id: `${r.service_id}.${Math.floor(t / 1000)}`, serviceId: r.service_id, severity: r.status, startedAt: new Date(t).toISOString(), endedAt: null, minutes: 0, checks: 0, last: t }
-    cur.last = t; cur.checks++
-    if (rank[r.status] > rank[cur.severity]) cur.severity = r.status
-  }
-  flush()
-  return out.sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+  return buildIncidents(rows.filter((r) => byId.has(r.service_id)).map((r) => ({ serviceId: r.service_id, status: r.status, at: new Date(r.checked_at).getTime() })), ORDER)
 })
 
-export async function incidentChecks(i: Incident) {
+export async function incidentChecks(i: Part) {
   const from = new Date(Date.parse(i.startedAt) - STEP_MS * 2), to = new Date((i.endedAt ? Date.parse(i.endedAt) : Date.now()) + STEP_MS * 2)
   const rows = await query<{ status: Status; response_time_ms: number | null; status_code: number | null; checked_at: Date; detail: unknown }>(
     `SELECT c.status, c.response_time_ms, c.status_code, c.checked_at, d.detail FROM service_checks c LEFT JOIN service_check_details d ON d.check_id = c.id WHERE c.service_id = ? AND c.checked_at BETWEEN ? AND ? ORDER BY c.checked_at LIMIT 2000`, [i.serviceId, from, to])

@@ -64,7 +64,7 @@ export default function ServicePage() {
       {data.affectsJa.length > 0 && <Panel className="mb-4 p-4"><h2 className="mb-2 text-sm font-semibold">障害時に影響する範囲</h2><ul className="list-inside list-disc space-y-1 text-sm text-text2">{data.affectsJa.map((a) => <li key={a}>{a}</li>)}</ul></Panel>}
       <Panel className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-2"><h2 className="text-sm font-semibold">障害履歴</h2><Link to={`/incidents?service=${data.id}`} className="link inline-flex h-8 items-center text-xs">すべて見る</Link></div>
-        {data.incidents.length === 0 ? <p className="py-8 text-center text-sm text-muted">記録されている障害はありません</p> : <IncidentRows items={data.incidents.slice(0, 8)} />}
+        {data.incidents.length === 0 ? <p className="py-8 text-center text-sm text-muted">記録されている障害はありません</p> : <IncidentRows items={data.incidents.slice(0, 8)} serviceId={data.id} />}
       </Panel>
     </div>
   )

@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 export type St = 'operational' | 'degraded' | 'outage' | 'unknown'
 export interface Day { date: string; total: number; ok: number; uptime: number | null }
 export interface Svc { id: string; name: string; nameJa: string; publicUrl: string; parentId: string | null; affectsJa: string[]; status: St; ms: number | null; code: number | null; checkedAt: string | null; uptime: number | null; days: Day[] }
-export interface Inc { id: string; serviceId: string; severity: St; startedAt: string; endedAt: string | null; minutes: number; checks: number }
+export interface Part { serviceId: string; severity: St; startedAt: string; endedAt: string | null; minutes: number; checks: number }
+export interface Inc extends Part { id: string; services: Part[] }
 
 export const META: Record<St, { label: string; fill: string; text: string }> = {
   operational: { label: '正常', fill: 'var(--ok-fill)', text: 'text-ok' },

@@ -3,7 +3,7 @@
 おはツイKeeper のステータスページ。Hono(API + 稼働チェッカー) + React(Vite) の単一サービス。
 
 - 3分ごとに `server/services.json` の各URLをチェックし、`service_checks` に INSERT する。**履歴は削除しない**(DELETE/DDL なし)
-- 障害は `service_checks` の連続した異常から都度導出する(専用テーブルなし)
+- 障害は `service_checks` の連続した異常から都度導出する(専用テーブルなし)。時間の重なる障害は、ページをまたいで1件にまとめる(`server/incidents.ts`)
 - 本番の `service_checks` は既存テーブルを引き継ぐ。`scripts/dev-seed.sql` はローカル開発専用
 
 ## 開発
